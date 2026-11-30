@@ -51,6 +51,7 @@ skillsw install --force                          # Reinstall skills already pres
 
 ```sh
 skillsw update                                   # Upgrade all skills in skills-lock.json
+skillsw update --clean                           # Clean stale entries/orphans first, then upgrade
 skillsw update my-skill other-skill              # Upgrade specific locked skills
 skillsw update -a universal cursor               # Override target agents
 skillsw update -g                                # Pass through global update to `npx skills@latest`

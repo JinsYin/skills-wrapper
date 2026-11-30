@@ -113,6 +113,12 @@ test("argument parsers validate options cleanly", () => {
   assert.deepEqual(parseUpdateArgs(["foo", "bar", "-p", "-y", "--agent", "cursor"]), {
     agents: ["cursor"],
     only: ["foo", "bar"],
+    clean: false,
+  });
+  assert.deepEqual(parseUpdateArgs(["--clean", "foo", "-a", "universal"]), {
+    agents: ["universal"],
+    only: ["foo"],
+    clean: true,
   });
   assert.match(parseUpdateArgs(["--unknown"]).error, /unknown option/);
 
@@ -387,6 +393,166 @@ test("install --clean runs clean first then installs with default agents", async
         cwd: root,
       },
     ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("update --clean cleans stale entries and local orphans first then updates remaining skills", async () => {
+  const root = makeTempDir();
+  try {
+    writeLock(root, {
+      alive: { source: "acme/repo", skillPath: "skills/alive/SKILL.md" },
+      dead: { source: "acme/repo", skillPath: "skills/dead/SKILL.md" },
+    });
+    fs.mkdirSync(path.join(root, ".agents", "skills", "alive"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".agents", "skills", "dead"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".agents", "skills", "orphan"), { recursive: true });
+
+    const cap = captureIo({
+      cwd: root,
+      onExec: async (cmd, args, cwd) => {
+        if (cmd === "git" && args[0] === "clone") return { status: 0, stdout: "", stderr: "" };
+        if (cmd === "git" && args.includes("ls-tree")) {
+          return { status: 0, stdout: "skills/alive/SKILL.md\n", stderr: "" };
+        }
+        if (cmd === "npx" && cwd !== root) {
+          // Clean probe for suspect `dead`
+          assert.deepEqual(args.slice(args.indexOf("--skill") + 1, args.indexOf("-y")), ["dead"]);
+          return {
+            status: 0,
+            stdout: JSON.stringify([
+              { name: "dead", status: "skipped", reason: "No matching skill found" },
+            ]),
+            stderr: "",
+          };
+        }
+        if (cmd === "npx" && cwd === root) {
+          // Update only runs for surviving `alive`
+          assert.deepEqual(args, [
+            "skills@latest",
+            "add",
+            "acme/repo",
+            "--agent",
+            "universal",
+            "claude-code",
+            "--skill",
+            "alive",
+            "-y",
+            "--json",
+          ]);
+          return {
+            status: 0,
+            stdout: JSON.stringify([{ name: "alive", status: "installed" }]),
+            stderr: "",
+          };
+        }
+        throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+      },
+    });
+
+    const code = await runCli(["update", "--clean"], cap.io);
+    assert.equal(code, 0);
+
+    const updatedLock = JSON.parse(fs.readFileSync(path.join(root, "skills-lock.json"), "utf8"));
+    assert.deepEqual(Object.keys(updatedLock.skills), ["alive"]);
+    assert.equal(fs.existsSync(path.join(root, ".agents", "skills", "alive")), true);
+    assert.equal(fs.existsSync(path.join(root, ".agents", "skills", "dead")), false);
+    assert.equal(fs.existsSync(path.join(root, ".agents", "skills", "orphan")), false);
+    assert.ok(cap.out.includes("installed alive (acme/repo)"));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("update --clean validates requested skills before cleaning and handles cleaned targets", async () => {
+  const root = makeTempDir();
+  try {
+    writeLock(root, {
+      alive: { source: "acme/repo", skillPath: "skills/alive/SKILL.md" },
+      dead: { source: "acme/repo", skillPath: "skills/dead/SKILL.md" },
+    });
+    fs.mkdirSync(path.join(root, ".agents", "skills", "orphan"), { recursive: true });
+
+    // Unknown skill fails before cleaning or mutating disk
+    const missCap = captureIo({ cwd: root });
+    assert.equal(await runCli(["update", "nope", "--clean"], missCap.io), 1);
+    assert.match(missCap.err.join("\n"), /not in skills-lock\.json: nope/);
+    assert.equal(missCap.execCalls.length, 0);
+    assert.equal(fs.existsSync(path.join(root, ".agents", "skills", "orphan")), true);
+
+    // Requested skill that gets cleaned should exit 0 without calling add for it
+    const cleanOnlyCap = captureIo({
+      cwd: root,
+      onExec: async (cmd, args, cwd) => {
+        if (cmd === "git" && args[0] === "clone") return { status: 0, stdout: "", stderr: "" };
+        if (cmd === "git" && args.includes("ls-tree")) {
+          return { status: 0, stdout: "skills/alive/SKILL.md\n", stderr: "" };
+        }
+        if (cmd === "npx" && cwd !== root) {
+          return {
+            status: 0,
+            stdout: JSON.stringify([
+              { name: "dead", status: "skipped", reason: "No matching skill found" },
+            ]),
+            stderr: "",
+          };
+        }
+        throw new Error(`unexpected update call: ${cmd} ${args.join(" ")}`);
+      },
+    });
+
+    assert.equal(await runCli(["update", "dead", "--clean"], cleanOnlyCap.io), 0);
+    assert.equal(fs.existsSync(path.join(root, ".agents", "skills", "orphan")), false);
+    assert.ok(!cleanOnlyCap.out.includes("No project skills found in skills-lock.json"));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("update --clean rejects -g/--global and propagates clean failure exit code", async () => {
+  const globalCap = captureIo({ cwd: "/tmp" });
+  assert.equal(await runCli(["update", "-g", "--clean"], globalCap.io), 2);
+  assert.match(globalCap.err.join("\n"), /--clean cannot be combined with -g\/--global/);
+  assert.equal(globalCap.spawnCalls.length, 0);
+
+  const root = makeTempDir();
+  try {
+    writeLock(root, {
+      alive: { source: "acme/public", skillPath: "skills/alive/SKILL.md" },
+      priv: { source: "acme/private" },
+    });
+
+    const cap = captureIo({
+      cwd: root,
+      onExec: async (cmd, args, cwd) => {
+        if (cmd === "git" && args.some((a) => a.includes("acme/public"))) {
+          return { status: 0, stdout: "", stderr: "" };
+        }
+        if (cmd === "git" && args.includes("ls-tree")) {
+          return { status: 0, stdout: "skills/alive/SKILL.md\n", stderr: "" };
+        }
+        if (cmd === "git") {
+          return { status: 128, stdout: "", stderr: "auth failed" };
+        }
+        if (cmd === "npx" && cwd !== root) {
+          return { status: 1, stdout: "", stderr: "Repository not found" };
+        }
+        if (cmd === "npx" && cwd === root) {
+          return {
+            status: 0,
+            stdout: JSON.stringify([{ name: "alive", status: "installed" }]),
+            stderr: "",
+          };
+        }
+        throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+      },
+    });
+
+    // Updating `alive` succeeds, but `clean` failed probing `acme/private`, so exit code is 1
+    assert.equal(await runCli(["update", "alive", "--clean"], cap.io), 1);
+    assert.ok(cap.out.includes("installed alive (acme/public)"));
+    assert.match(cap.err.join("\n"), /acme\/private: probe failed/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

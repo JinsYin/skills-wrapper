@@ -32,6 +32,7 @@ Commands:
     --force                      Reinstall even if already installed (forwarded)
 
   update [skills...] [options]   Reinstall locked skills to latest upstream HEAD
+    --clean                      Run \`clean\` before updating
     -a, --agent <agents...>      Target agents (default: $SKILLSW_AGENTS or "universal claude-code")
     -g, --global                 Pass through to \`npx skills@latest update\`
 
@@ -208,11 +209,17 @@ export function parseInstallArgs(args) {
 export function parseUpdateArgs(args) {
   const agents = [];
   const only = [];
+  let clean = false;
 
   for (let i = 0; i < args.length; ) {
     const arg = args[i];
     if (arg === "-h" || arg === "--help") {
       return { help: true };
+    }
+    if (arg === "--clean") {
+      clean = true;
+      i += 1;
+      continue;
     }
     if (arg === "-a" || arg === "--agent") {
       const { values, nextIndex } = collectAgentValues(args, i + 1);
@@ -235,7 +242,7 @@ export function parseUpdateArgs(args) {
     i += 1;
   }
 
-  return { agents, only };
+  return { agents, only, clean };
 }
 
 export function parseCleanArgs(args) {
@@ -482,17 +489,35 @@ async function runUpdate(args, io) {
     return 1;
   }
 
-  const skills = lock.skills || {};
-  const missing = parsed.only.filter((name) => !Object.prototype.hasOwnProperty.call(skills, name));
+  const initialSkills = lock.skills || {};
+  const missing = parsed.only.filter(
+    (name) => !Object.prototype.hasOwnProperty.call(initialSkills, name),
+  );
   if (missing.length > 0) {
     io.stderr(`skillsw: not in skills-lock.json: ${missing.join(" ")}`);
     return 1;
   }
 
+  let cleanFailed = false;
+  if (parsed.clean) {
+    const res = await cleanProject(root, io);
+    if (res.fatal) return 1;
+    cleanFailed = res.failed;
+    try {
+      lock = readLockfile(root);
+    } catch (err) {
+      io.stderr(`skillsw: invalid skills-lock.json: ${err.message}`);
+      return 1;
+    }
+  }
+
+  const skills = lock.skills || {};
   const groups = groupBySource(skills, parsed.only);
   if (groups.size === 0) {
-    io.stdout("No project skills found in skills-lock.json");
-    return 0;
+    if (parsed.only.length === 0) {
+      io.stdout("No project skills found in skills-lock.json");
+    }
+    return cleanFailed ? 1 : 0;
   }
 
   const agents = resolveAgents(parsed.agents, io.env);
@@ -532,7 +557,7 @@ async function runUpdate(args, io) {
     }
   }
 
-  return failed ? 1 : 0;
+  return failed || cleanFailed ? 1 : 0;
 }
 
 export async function runCli(argv, ioOverrides = {}) {
@@ -560,6 +585,10 @@ export async function runCli(argv, ioOverrides = {}) {
 
   if (cmd === "update") {
     if (rest.includes("-g") || rest.includes("--global")) {
+      if (rest.includes("--clean")) {
+        io.stderr("skillsw: --clean cannot be combined with -g/--global");
+        return 2;
+      }
       const res = io.spawnInherit("npx", ["skills@latest", ...argv], io.cwd);
       return res.status;
     }
