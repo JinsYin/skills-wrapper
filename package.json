@@ -1,0 +1,39 @@
+{
+  "name": "skillsw",
+  "version": "0.1.0",
+  "description": "Lean CLI wrapper for `npx skills`: deterministic default agents, agent-scoped updates, and stale skill cleanup",
+  "type": "module",
+  "bin": {
+    "skillsw": "./bin/skillsw.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skillsw"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "keywords": [
+    "skills",
+    "agent-skills",
+    "ai-agents",
+    "claude-code",
+    "cli",
+    "wrapper",
+    "skills-lock"
+  ],
+  "author": "JinsYin",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JinsYin/skills-wrapper.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JinsYin/skills-wrapper/issues"
+  },
+  "homepage": "https://github.com/JinsYin/skills-wrapper#readme"
+}
