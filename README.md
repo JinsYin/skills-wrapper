@@ -1,4 +1,4 @@
-# skills-wrapper (`skillsw`)
+# skillsw
 
 A lean CLI wrapper for [`npx skills`](https://skills.sh/) that enforces bounded default `--agent` targets, provides agent-scoped updates, and cleans up stale skills.
 
@@ -12,29 +12,52 @@ A lean CLI wrapper for [`npx skills`](https://skills.sh/) that enforces bounded 
 
 ## Installation
 
+> [!NOTE]
+> `skillsw` is not yet published to `npmjs.com`. Until it is published, install or run it directly from GitHub (`github:jinsyin/skillsw`).
+
 ### Global CLI
 
 ```sh
+# Install or update globally from GitHub (before publishing to npmjs.com)
+npm install -g github:jinsyin/skillsw
+
+# From npmjs.com (once published)
 npm install -g skillsw
 ```
+
+Re-run `npm install -g github:jinsyin/skillsw` to update the globally installed CLI to the latest commit on GitHub.
 
 ### On demand via `npx`
 
 ```sh
-npx skillsw@latest install
+# Install or update skills directly from GitHub (before publishing to npmjs.com)
+npx -y github:jinsyin/skillsw install
+npx -y github:jinsyin/skillsw update
+npx -y github:jinsyin/skillsw update --clean
+
+# Pin a specific branch, tag, or commit
+npx -y github:jinsyin/skillsw#master install
+
+# From npmjs.com (once published)
+npx -y skillsw@latest install
+npx -y skillsw@latest update
 ```
+
+`npx -y github:jinsyin/skillsw` resolves the latest commit on the default branch on each run, so it automatically picks up updates to `skillsw` without manual upgrades.
 
 ### Project-local `./skillsw` wrapper
 
-Commit a tiny POSIX wrapper to your repository root (Gradle/Maven wrapper style) so teammates and AI agents can run `./skillsw install` without global setup:
+Commit a tiny POSIX wrapper to your repository root (Gradle/Maven wrapper style) so teammates and AI agents can run `./skillsw install` and `./skillsw update` without global setup:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/JinsYin/skills-wrapper/master/skillsw -o skillsw && chmod +x skillsw
+curl -fsSL https://raw.githubusercontent.com/JinsYin/skillsw/master/skillsw -o skillsw && chmod +x skillsw
 ```
 
-`./skillsw` automatically uses a globally installed `skillsw` if available and falls back to `npx -y skillsw@latest` otherwise.
+`./skillsw` automatically uses a globally installed `skillsw` if available and falls back to `npx -y github:jinsyin/skillsw` otherwise (override via `SKILLSW_SPEC`, e.g. `SKILLSW_SPEC=skillsw@latest` once published to `npmjs.com`).
 
 ## Usage
+
+If you have not installed `skillsw` globally, replace `skillsw` with `npx -y github:jinsyin/skillsw` (or `./skillsw`) in any command below.
 
 ### `install` — Restore pinned skills from `skills-lock.json`
 
@@ -92,7 +115,8 @@ skillsw --version     # Show skillsw version
 | --- | --- | --- |
 | `SKILLSW_AGENTS` | Space- or comma-separated default agents when `--agent` is omitted | `universal claude-code` |
 | `SKILLSW_ROOT` | Explicit project root containing `skills-lock.json` (set automatically by `./skillsw`; otherwise discovered by walking up from `cwd`) | — |
-| `SKILLSW_VERSION` | Package version used by the `./skillsw` shim when falling back to `npx` | `latest` |
+| `SKILLSW_SPEC` | Package specifier passed to `npx` by the `./skillsw` shim when `skillsw` is not installed globally (e.g. `github:jinsyin/skillsw#<ref>` or `skillsw@latest`) | `github:jinsyin/skillsw` |
+| `SKILLSW_VERSION` | npm version shortcut (`skillsw@<version>`) used by the `./skillsw` shim when `SKILLSW_SPEC` is unset (once published to `npmjs.com`) | — |
 
 ## Requirements
 

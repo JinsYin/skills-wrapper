@@ -590,6 +590,41 @@ test("bin/skillsw.mjs and ./skillsw wrapper execute cleanly", () => {
       env: { ...process.env, PATH: `${fakeBinDir}:${process.env.PATH}` },
     }).trim();
     assert.equal(wrapperOut, VERSION);
+
+    // Test ./skillsw falls back to `npx -y github:jinsyin/skillsw` when `skillsw` is not on PATH,
+    // and respects SKILLSW_SPEC and SKILLSW_VERSION overrides.
+    const fakeNpxDir = path.join(tmp, "npx-bin");
+    fs.mkdirSync(fakeNpxDir);
+    const fakeNpx = path.join(fakeNpxDir, "npx");
+    fs.writeFileSync(fakeNpx, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
+    fs.chmodSync(fakeNpx, 0o755);
+
+    const fallbackPath = `${fakeNpxDir}:/usr/bin:/bin`;
+    const runFallback = (extraEnv = {}) =>
+      execFileSync(path.join(tmp, "skillsw"), ["install", "--clean"], {
+        encoding: "utf8",
+        env: { PATH: fallbackPath, ...extraEnv },
+      })
+        .trim()
+        .split("\n");
+
+    assert.deepEqual(runFallback(), ["-y", "github:jinsyin/skillsw", "install", "--clean"]);
+    assert.deepEqual(runFallback({ SKILLSW_SPEC: "github:jinsyin/skillsw#v0.1.0" }), [
+      "-y",
+      "github:jinsyin/skillsw#v0.1.0",
+      "install",
+      "--clean",
+    ]);
+    assert.deepEqual(runFallback({ SKILLSW_VERSION: "0.1.0" }), [
+      "-y",
+      "skillsw@0.1.0",
+      "install",
+      "--clean",
+    ]);
+    assert.deepEqual(
+      runFallback({ SKILLSW_SPEC: "skillsw@latest", SKILLSW_VERSION: "0.1.0" }),
+      ["-y", "skillsw@latest", "install", "--clean"],
+    );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

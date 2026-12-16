@@ -30,10 +30,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JinsYin/skills-wrapper.git"
+    "url": "git+https://github.com/JinsYin/skillsw.git"
   },
   "bugs": {
-    "url": "https://github.com/JinsYin/skills-wrapper/issues"
+    "url": "https://github.com/JinsYin/skillsw/issues"
   },
-  "homepage": "https://github.com/JinsYin/skills-wrapper#readme"
+  "homepage": "https://github.com/JinsYin/skillsw#readme"
 }

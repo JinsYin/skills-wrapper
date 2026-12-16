@@ -1,6 +1,6 @@
 #!/bin/sh
-# Project wrapper for skillsw (https://github.com/JinsYin/skills-wrapper).
-# Uses globally installed `skillsw` when available, otherwise `npx skillsw@latest`.
+# Project wrapper for skillsw (https://github.com/JinsYin/skillsw).
+# Uses globally installed `skillsw` when available, otherwise falls back to `npx`.
 set -e
 
 export SKILLSW_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -8,4 +8,10 @@ if [ -z "${_SKILLSW_WRAPPER:-}" ] && command -v skillsw >/dev/null 2>&1; then
   export _SKILLSW_WRAPPER=1
   exec skillsw "$@"
 fi
-exec npx -y "skillsw@${SKILLSW_VERSION:-latest}" "$@"
+if [ -n "${SKILLSW_SPEC:-}" ]; then
+  exec npx -y "$SKILLSW_SPEC" "$@"
+fi
+if [ -n "${SKILLSW_VERSION:-}" ]; then
+  exec npx -y "skillsw@${SKILLSW_VERSION}" "$@"
+fi
+exec npx -y "github:jinsyin/skillsw" "$@"
