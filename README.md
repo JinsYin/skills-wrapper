@@ -1,4 +1,4 @@
-# skillsw
+# Skills Wrapper (`skillsw`)
 
 A lean CLI wrapper for [`npx skills`](https://skills.sh/) that enforces bounded default `--agent` targets, provides agent-scoped updates, and cleans up stale skills.
 
